@@ -1,0 +1,502 @@
+{
+  "name": "LinguaPro - Asistente de Idiomas",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 2 * * *"
+            }
+          ]
+        }
+      },
+      "id": "3a563f84-15a6-492e-84d0-7b68573405be",
+      "name": "Schedule Trigger (Ingestión)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -1024,
+        -1328
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://prueba-desepeno.onrender.com' }}/ingest?force=false",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "cfb35778-3e5a-40a8-8540-0244d9c76993",
+      "name": "HTTP Request (Ingestión)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -768,
+        -1328
+      ]
+    },
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "id": "bfa4c7be-c1d3-46e8-8de3-6796b7b5acaa",
+      "name": "Telegram Trigger2",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -976,
+        -1808
+      ],
+      "webhookId": "84f32e87-738c-4752-940c-3936c23f1acd",
+      "credentials": {
+        "telegramApi": {
+          "id": "g8wlvoamqdzMfBX0",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "idiomas",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "34f133e7-dad8-4246-8721-d5fe8d2cf2ad",
+      "name": "Webhook Trigger1",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -976,
+        -1568
+      ],
+      "webhookId": "linguapro-webhook"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Normalizar datos sin importar si vienen de Telegram o Webhook\nconst input = $input.item.json;\nlet userId, message, channel, chatId, userName;\n\n// Verificar si viene de Telegram\nif (input.message && input.message.chat) {\n  userId = String(input.message.from.id);\n  message = input.message.text || '';\n  channel = 'telegram';\n  chatId = String(input.message.chat.id);\n  userName = input.message.from.first_name || 'Usuario';\n} else {\n  userId = input.body?.userId || input.userId || 'anonymous';\n  message = input.body?.message || input.message || '';\n  channel = input.body?.channel || input.channel || 'n8n';\n  chatId = null;\n  userName = input.body?.name || input.name || 'Usuario';\n}\n\n// Ignorar comandos de Telegram como /start, /help\nif (message.startsWith('/')) {\n  return { json: { skip: true, command: message } };\n}\n\nreturn {\n  json: {\n    skip: false,\n    userId,\n    message,\n    channel,\n    chatId,\n    userName\n  }\n};"
+      },
+      "id": "42dbf806-7009-4de2-a610-bd9db3f3204f",
+      "name": "Extraer Datos del Mensaje1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -768,
+        -1696
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "skip-check",
+              "leftValue": "={{ $json.skip }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "70979223-32d8-4af9-bc6b-a048ad3d4168",
+      "name": "Filtrar Comandos1",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2,
+      "position": [
+        -608,
+        -1696
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://prueba-desepeno.onrender.com' }}/webhook",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"userId\": \"{{ $json.userId }}\",\n  \"message\": \"{{ $json.message }}\",\n  \"channel\": \"{{ $json.channel }}\",\n  \"name\": \"{{ $json.userName }}\"\n}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "53cd3b2d-23c0-4184-9ee9-59d2b5a4c9ce",
+      "name": "Llamar Backend RAG1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -416,
+        -1696
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const response = $input.item.json;\nconst body = response.body || response;\nconst extractedData = $('Extraer Datos del Mensaje1').item.json;\n\nreturn {\n  json: {\n    answer: body.answer || 'Lo siento, no pude procesar tu consulta.',\n    escalated: body.escalated || false,\n    channel: body.channel || extractedData.channel,\n    userId: body.userId || extractedData.userId,\n    chatId: extractedData.chatId,\n    userName: extractedData.userName,\n    timestamp: body.timestamp || new Date().toISOString(),\n    source: body.source || 'unknown'\n  }\n};"
+      },
+      "id": "7aa1f4a4-92ce-4c8c-9575-9ffe62acba22",
+      "name": "Parsear Respuesta RAG1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -224,
+        -1696
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ESCALATION_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"text\": \"🚨 *Escalamiento requerido*\\nUsuario: {{ $json.userName }} ({{ $json.userId }})\\nCanal: {{ $json.channel }}\\nTimestamp: {{ $json.timestamp }}\"\n}",
+        "options": {}
+      },
+      "id": "29fd1e6a-972d-41a2-b903-f625daa551bf",
+      "name": "Notificar al Equipo Humano1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        -1824
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "1061656972",
+        "text": "={{ $json.answer }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "2f553c65-253c-4855-810e-bd8d4001b3e5",
+      "name": "Responder Telegram (Escalado)1",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        432,
+        -1920
+      ],
+      "webhookId": "c5f56cc6-520a-4c45-ab8f-f373c06232a9",
+      "credentials": {
+        "telegramApi": {
+          "id": "g8wlvoamqdzMfBX0",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.answer }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "ae2fd30d-e7d0-4399-aad1-93583411f8f9",
+      "name": "Responder Telegram (Éxito)1",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        -1584
+      ],
+      "webhookId": "5efedf13-3255-4295-8cd6-83f4f1a50dc8",
+      "credentials": {
+        "telegramApi": {
+          "id": "g8wlvoamqdzMfBX0",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"answer\": \"{{ $json.answer }}\",\n  \"escalated\": {{ $json.escalated }},\n  \"timestamp\": \"{{ $json.timestamp }}\"\n}",
+        "options": {}
+      },
+      "id": "65173493-bcd1-4727-b0f2-7b2bde7de9dd",
+      "name": "Webhook Response (Escalado)1",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        432,
+        -1744
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"answer\": \"{{ $json.answer }}\",\n  \"escalated\": {{ $json.escalated }},\n  \"timestamp\": \"{{ $json.timestamp }}\"\n}",
+        "options": {}
+      },
+      "id": "e4e8a32f-1ad1-4fd9-928f-75b7585fb66e",
+      "name": "Webhook Response (Éxito)1",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        224,
+        -1424
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const data = $input.item.json;\nconst metrics = {\n  event: 'query_processed',\n  userId: data.userId,\n  channel: data.channel,\n  escalated: data.escalated,\n  source: data.source,\n  timestamp: data.timestamp\n};\nconsole.log('[metrics]', JSON.stringify(metrics));\nreturn { json: metrics };"
+      },
+      "id": "e114ed69-edec-4af5-88a0-198f4e9a7d0c",
+      "name": "Registrar Métricas1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        688,
+        -1632
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "escalation-check",
+              "leftValue": "={{ $json.escalated }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1989fdb-b5be-408b-a3de-7ec988e64942",
+      "name": "Escalamiento",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -16,
+        -1696
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger (Ingestión)": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request (Ingestión)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Trigger2": {
+      "main": [
+        [
+          {
+            "node": "Extraer Datos del Mensaje1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Trigger1": {
+      "main": [
+        [
+          {
+            "node": "Extraer Datos del Mensaje1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraer Datos del Mensaje1": {
+      "main": [
+        [
+          {
+            "node": "Filtrar Comandos1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtrar Comandos1": {
+      "main": [
+        [
+          {
+            "node": "Llamar Backend RAG1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Llamar Backend RAG1": {
+      "main": [
+        [
+          {
+            "node": "Parsear Respuesta RAG1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parsear Respuesta RAG1": {
+      "main": [
+        [
+          {
+            "node": "Escalamiento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notificar al Equipo Humano1": {
+      "main": [
+        [
+          {
+            "node": "Responder Telegram (Escalado)1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Webhook Response (Escalado)1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Responder Telegram (Escalado)1": {
+      "main": [
+        [
+          {
+            "node": "Registrar Métricas1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Responder Telegram (Éxito)1": {
+      "main": [
+        [
+          {
+            "node": "Registrar Métricas1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Response (Escalado)1": {
+      "main": [
+        [
+          {
+            "node": "Registrar Métricas1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Response (Éxito)1": {
+      "main": [
+        [
+          {
+            "node": "Registrar Métricas1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Escalamiento": {
+      "main": [
+        [
+          {
+            "node": "Notificar al Equipo Humano1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder Telegram (Éxito)1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Webhook Response (Éxito)1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "1ac29a12-81a2-4877-a5c2-bab5ea20eef7",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "51a6507aa39e565f178603491db9e41f79b13f731d77484d12701114cbacba0f"
+  },
+  "id": "XeOFY1mqZ5zm02nr",
+  "tags": []
+}

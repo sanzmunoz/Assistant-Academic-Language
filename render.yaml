@@ -1,0 +1,59 @@
+# Render Blueprint Configuration
+# Deploy with: render blueprint deploy
+
+services:
+  - type: web
+    name: idiomas-backend
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3000
+      - key: LOG_LEVEL
+        value: info
+      - key: OPENAI_API_KEY
+        sync: false  # Set via Render dashboard
+      - key: PINECONE_API_KEY
+        sync: false  # Set via Render dashboard
+      - key: API_KEY
+        sync: false  # Shared secret for /webhook and /ingest (x-api-key header)
+      - key: PINECONE_INDEX_NAME
+        value: idiomas-assistant
+      - key: PINECONE_ENVIRONMENT
+        value: us-east-1-gcp
+      - key: BACKEND_URL
+        fromService:
+          type: web
+          name: idiomas-backend
+          property: url
+      - key: BASE_URL
+        fromService:
+          type: web
+          name: idiomas-backend
+          property: url
+    healthCheckPath: /health
+    autoDeploy: true
+    plan: free
+    domains:
+      - idiomas-backend.onrender.com
+    numInstances: 1
+
+# Optional Redis for cache (uncomment if needed)
+# databases:
+#   - name: idiomas-redis
+#     type: redis
+#     ipAllowList: []
+#     plan: free
+#     maxmemoryPolicy: allkeys-lru
+
+# Optional PostgreSQL for conversation history (uncomment if needed)
+# databases:
+#   - name: idiomas-db
+#     type: pg
+#     ipAllowList: []
+#     plan: free
+#     databaseName: idiomas
+#     user: idiomas_user
