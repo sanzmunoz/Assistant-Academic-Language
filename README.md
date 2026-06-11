@@ -27,22 +27,26 @@ The system follows a modular RAG workflow:
 │       ├── informacion_general.md
 │       └── precios.md
 ├── n8n/
-│   └── linguapro_flow.json    # n8n workflow for automation
+│   └── linguapro_n8n_flow.json # n8n workflow for automation (Telegram entry point)
 ├── scripts/
 │   └── ingest-documents.js    # Data ingestion script
 ├── src/
-│   ├── index.js               # Entry point (Express & Telegraf)
+│   ├── index.js               # Entry point (Express server)
+│   ├── middleware/
+│   │   └── auth.js            # API key authentication (x-api-key header)
 │   ├── modules/               # Core RAG components
 │   │   ├── chunking.js        # Text splitting logic
 │   │   ├── embedding.js       # OpenAI embedding wrapper
 │   │   └── vectorStore.js     # Vector DB adapters (Pinecone/In-Memory)
 │   ├── routes/                # Express API routes
-│   │   ├── telegram.js        # Telegram webhook handler
-│   │   └── webhook.js         # Generic API webhook
+│   │   ├── ingest.js          # Document ingestion endpoint
+│   │   └── webhook.js         # Generic API webhook (Telegram arrives via n8n)
 │   └── services/
 │       └── ragService.js      # Main RAG & Business logic
 ├── .env                       # Environment variables (secret)
 ├── .env.example               # Template for environment variables
+├── Dockerfile                 # Production container image
+├── render.yaml                # Render Blueprint deployment config
 ├── package.json               # Dependencies and scripts
 └── README.md                  # Project documentation
 ```
@@ -86,10 +90,12 @@ The system follows a modular RAG workflow:
 | Variable | Description |
 | :--- | :--- |
 | `OPENAI_API_KEY` | Your OpenAI API key for embeddings and chat. |
-| `TELEGRAM_BOT_TOKEN` | Token for your Telegram Bot. |
+| `API_KEY` | Shared secret required by `/webhook` and `/ingest` (sent as `x-api-key` header). Without it, those endpoints reject all requests. |
+| `TELEGRAM_BOT_TOKEN` | Token for your Telegram Bot (used by n8n). |
 | `PINECONE_API_KEY` | Your Pinecone API key. |
 | `PINECONE_INDEX_NAME` | The name of your Pinecone index (e.g., `idiomas-assistant`). |
 | `PINECONE_ENVIRONMENT` | Your Pinecone region (e.g., `us-east-1-gcp`). |
+| `CORS_ORIGIN` | Optional. Comma-separated list of allowed browser origins. CORS is blocked by default. |
 
 ---
 
@@ -156,6 +162,7 @@ This project includes a Dockerfile and Render configuration for easy deployment.
 3. **Set Environment Variables in Render:**
    In the Render dashboard, navigate to your service → Environment:
    - `OPENAI_API_KEY`: Your OpenAI API key
+   - `API_KEY`: Shared secret for `/webhook` and `/ingest` (generate a long random value)
    - `PINECONE_API_KEY`: Your Pinecone API key
    - `PINECONE_INDEX_NAME`: `idiomas-assistant`
    - `PINECONE_ENVIRONMENT`: `us-east-1-gcp` (or your region)
@@ -163,9 +170,9 @@ This project includes a Dockerfile and Render configuration for easy deployment.
    - `BASE_URL`: Same as BACKEND_URL
 
 4. **First-Time Setup:**
-   After deployment, ingest documents:
+   After deployment, ingest documents (requires the API key):
    ```bash
-   curl -X POST https://your-backend.onrender.com/ingest
+   curl -X POST https://your-backend.onrender.com/ingest -H "x-api-key: YOUR_API_KEY"
    ```
    Or use the n8n workflow schedule trigger.
 
@@ -176,6 +183,7 @@ This project includes a Dockerfile and Render configuration for easy deployment.
      - `BACKEND_URL`: Your Render backend URL
      - `TELEGRAM_BOT_TOKEN`: Your Telegram bot token
      - `ESCALATION_WEBHOOK_URL`: Slack/email for human notifications
+   - In every HTTP Request node that calls the backend, add the header `x-api-key` with the same value as the backend's `API_KEY`
 
 6. **Configure Telegram Webhook:**
    Set Telegram webhook to point to your **n8n instance**, not the backend:
@@ -186,6 +194,8 @@ This project includes a Dockerfile and Render configuration for easy deployment.
 ### Troubleshooting
 
 - **Health check fails:** Verify `/health` endpoint returns 200
+- **Backend returns 401:** Check that `API_KEY` is set on the backend and that the request includes the matching `x-api-key` header
+- **Backend returns 429:** Rate limit reached (30 req/min on `/webhook`, 3 req/hour on `/ingest`) — wait and retry
 - **Pinecone connection fails:** Check API key and index existence
 - **Document ingestion fails:** Check file permissions in `data/documents/`
 - **n8n cannot reach backend:** Verify CORS and firewall settings

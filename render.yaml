@@ -12,8 +12,6 @@ services:
         value: production
       - key: PORT
         value: 3000
-      - key: LOG_LEVEL
-        value: info
       - key: OPENAI_API_KEY
         sync: false  # Set via Render dashboard
       - key: PINECONE_API_KEY
